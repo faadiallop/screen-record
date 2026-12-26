@@ -128,6 +128,9 @@ import com.kitsumed.shizucallrecorder.billing.BillingManager
 import com.kitsumed.shizucallrecorder.billing.ProEntitlement
 import com.kitsumed.shizucallrecorder.billing.SubscriptionTier
 import com.kitsumed.shizucallrecorder.data.AppPreferences
+import com.kitsumed.shizucallrecorder.data.call.EnrichedCallData
+import com.kitsumed.shizucallrecorder.data.recording.VideoRecordingSupport
+import com.kitsumed.shizucallrecorder.services.recording.RecordingForegroundService
 import com.kitsumed.shizucallrecorder.data.recordings.RecordingFileNameParser
 import com.kitsumed.shizucallrecorder.data.recordings.RecordingItem
 import com.kitsumed.shizucallrecorder.integrations.shizuku.ShizukuConnectionManager
@@ -530,6 +533,19 @@ fun HomeScreen(
                     .padding(horizontal = 20.dp)
             )
 
+            // FORK: start a recording by hand, for calls Android never reports (a browser video chat).
+            if (VideoRecordingSupport.isSupported) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Button(
+                    onClick = { startManualRecording(context) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                ) {
+                    Text(stringResource(R.string.home_record_screen))
+                }
+            }
+
             Spacer(modifier = Modifier.height(8.dp))
 
             // Main Content List
@@ -852,6 +868,17 @@ private fun SegmentedMediaTabs(
             }
         }
     }
+}
+
+/** FORK: tells the recording service to start a manual screen recording. */
+private fun startManualRecording(context: Context) {
+    val metadata = EnrichedCallData.manualScreenRecording(context.getString(R.string.home_record_screen_label))
+    context.startForegroundService(
+        Intent(context, RecordingForegroundService::class.java).apply {
+            action = RecordingForegroundService.ACTION_START_RECORDING
+            putExtra(EnrichedCallData.EXTRA_METADATA, metadata)
+        }
+    )
 }
 
 @Composable

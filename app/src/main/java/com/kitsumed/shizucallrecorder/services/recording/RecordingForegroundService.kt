@@ -283,6 +283,8 @@ class RecordingForegroundService : Service() {
             }
 
             ACTION_STANDBY -> {
+                // FORK: a call that rings during a manual recording must not take over its state.
+                if (state.isRecordingActive && state.metadata?.isManual == true) return START_NOT_STICKY
                 _serviceState.update { RecordingServiceState.Standby(currentMeta) }
                 serviceScope.launch {
                     // If enabled in the user preferences, we try to start the Shizuku server as early as possible (in the standby state, RINGING/OUTGOING),
@@ -468,7 +470,7 @@ class RecordingForegroundService : Service() {
         }
 
         // FORK: now that audio is recording, video can follow.
-        if (VideoRecordingSupport.isEnabled(appPreferences)) {
+        if (isVideoWanted(metadata)) {
             // Reports right away if a camera is already in use.
             cameraUseDetector.start()
             if (isVideoCallDetected) requestVideo(VideoTrigger.TELECOM)
@@ -476,6 +478,10 @@ class RecordingForegroundService : Service() {
     }
 
     // ── FORK: video recording logic ───────────────────────────────────────
+
+    /** A manual recording is of the screen, whatever the setting for video calls says. */
+    private fun isVideoWanted(metadata: EnrichedCallData): Boolean =
+        VideoRecordingSupport.isEnabled(appPreferences) || (metadata.isManual && VideoRecordingSupport.isSupported)
 
     /**
      * Starts the video recording for the active session if [VideoTriggerPolicy] allows it for this [trigger].
@@ -504,7 +510,7 @@ class RecordingForegroundService : Service() {
 
         val shouldStart = VideoTriggerPolicy.shouldStartVideo(
             trigger = trigger,
-            isFeatureEnabled = VideoRecordingSupport.isEnabled(appPreferences),
+            isFeatureEnabled = isVideoWanted(state.metadata),
             isVideoRecording = state.isVideoRecording,
             wasStoppedByUser = wasVideoStoppedByUser,
             isAppOrVoipCall = isAppOrVoipCall

@@ -38,7 +38,9 @@ data class EnrichedCallData(
     val packageName: String? = null,
     val isCallAudioVoIpBased: Boolean = false,
     /** FORK: whether the OS reported the call as a video call when it became active. */
-    val isVideoCall: Boolean = false
+    val isVideoCall: Boolean = false,
+    /** FORK: true when the user started the recording by hand, with no call detected. */
+    val isManual: Boolean = false
 ) : Parcelable {
 
     /**
@@ -52,6 +54,21 @@ data class EnrichedCallData(
          * The key used to pass RecordingMetadata in an Intent when starting the recording service.
          */
         const val EXTRA_METADATA = "com.kitsumed.shizucallrecorder.EXTRA_RECORDING_METADATA"
+
+        /**
+         * FORK: metadata for a recording of the screen started by hand, for calls Android never reports,
+         * such as a video chat in a browser. It is marked as VoIP so the other side's voice is captured
+         * from playback, and as a video call so the screen is recorded.
+         */
+        fun manualScreenRecording(label: String) = EnrichedCallData(
+            normalisedPhoneNumber = "",
+            direction = CallDirection.OUTGOING,
+            isCrossCountry = true,
+            callerName = label,
+            isCallAudioVoIpBased = true,
+            isVideoCall = true,
+            isManual = true,
+        )
 
         /**
          * Attempts to enrich the provided RawCallData with additional information.

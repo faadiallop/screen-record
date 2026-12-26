@@ -245,6 +245,18 @@ class RecordingNotificationHelper(private val context: Context) {
             )
         }
 
+        // FORK: no call ends a manual recording, so it needs its own stop button.
+        if (state is RecordingServiceState.Active && state.metadata.isManual) {
+            val stopPendingIntent = PendingIntent.getService(
+                context, 3,
+                Intent(context, RecordingForegroundService::class.java).apply {
+                    action = RecordingForegroundService.ACTION_STOP_RECORDING
+                },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            builder.addAction(R.drawable.ic_stop, context.getString(R.string.general_stop_recording), stopPendingIntent)
+        }
+
         return builder.build()
     }
 
