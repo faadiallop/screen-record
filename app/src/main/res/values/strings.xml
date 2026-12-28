@@ -28,7 +28,11 @@
     <string name="microphone_sharing_needed">Without this, a browser video chat takes the microphone and your voice is missing from the recording.</string>
     <string name="microphone_sharing_ready">Microphone sharing is on: your voice is recorded next to a browser video chat.</string>
     <string name="microphone_sharing_service_label">Microphone sharing</string>
-    <string name="microphone_sharing_service_description">Lets the app hear your microphone while another app, such as a browser in a video chat, is using it. It is used only during a recording you start with \"Record screen now\". It does not read your screen or what you type.</string>
+    <string name="microphone_sharing_service_description">Lets the app hear your microphone while another app, such as a browser in a video chat, is using it. It is used only during a recording. If you turn on \"Record Umingle by itself\", it also checks Firefox for the name umingle.com while a camera is on. It looks at no other app and keeps or sends nothing it sees.</string>
+    <string name="auto_record_umingle_title">Record Umingle by itself</string>
+    <string name="auto_record_umingle_description">Starts when your camera turns on in Umingle in Firefox, and stops 15 seconds after it turns off. Hold the phone the way you want the video before you open Umingle.</string>
+    <string name="record_umingle_title">Record Umingle?</string>
+    <string name="record_umingle_message">Tap to start recording.</string>
     <string name="microphone_silent_title">Your voice is not being recorded</string>
     <string name="microphone_silent_message">The microphone has been silent for 5 seconds. The other side is still recorded.</string>
     <string name="general_pause">Pause</string>

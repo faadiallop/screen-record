@@ -47,6 +47,7 @@ class AppPreferences(context: Context) {
         val CALL_DETECTION_MODE = CallDetectionMode.getDefaultModeForDevice().key
         const val RECORD_THIRD_PARTY_CALLS = false
         const val VIDEO_RECORDING_ENABLED = false // FORK: video call recording
+        const val AUTO_RECORD_UMINGLE = false // FORK
 
         const val POST_RECORDING_FILE_ACTIONS_NOTIFICATION_ENABLED = false
         const val AUTO_RECORD_INCOMING = false
@@ -156,6 +157,7 @@ class AppPreferences(context: Context) {
         CALL_DETECTION_MODE("call_detection_mode"),
         RECORD_THIRD_PARTY_CALLS("record_third_party_calls"),
         VIDEO_RECORDING_ENABLED("video_recording_enabled"), // FORK: video call recording
+        AUTO_RECORD_UMINGLE("auto_record_umingle"), // FORK
         IS_PRO_UNLOCKED("is_pro_unlocked"),
         SUBSCRIPTION_TIER("subscription_tier"),
         PLUS_CACHED_PRICE("plus_cached_price"),
@@ -331,6 +333,11 @@ class AppPreferences(context: Context) {
     fun isVideoRecordingEnabled() = getBoolean(Key.VIDEO_RECORDING_ENABLED, DefaultsValue.VIDEO_RECORDING_ENABLED)
 
     fun setVideoRecordingEnabled(enabled: Boolean) = setBoolean(Key.VIDEO_RECORDING_ENABLED, enabled)
+
+    /** FORK: whether to record by itself when Umingle is open in Firefox and a camera turns on. */
+    fun isAutoRecordUmingleEnabled() = getBoolean(Key.AUTO_RECORD_UMINGLE, DefaultsValue.AUTO_RECORD_UMINGLE)
+
+    fun setAutoRecordUmingleEnabled(enabled: Boolean) = setBoolean(Key.AUTO_RECORD_UMINGLE, enabled)
 
     // -------- Automation --------
 

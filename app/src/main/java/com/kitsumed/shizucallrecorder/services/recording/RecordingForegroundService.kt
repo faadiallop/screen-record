@@ -29,6 +29,7 @@ import com.kitsumed.shizucallrecorder.data.call.EnrichedCallData
 import com.kitsumed.shizucallrecorder.data.recording.RecordingFailure
 import com.kitsumed.shizucallrecorder.data.recording.VideoRecordingSupport
 import com.kitsumed.shizucallrecorder.services.recording.microphone.AppMicrophoneFeed
+import com.kitsumed.shizucallrecorder.services.recording.auto.CameraSessionWatcher
 import com.kitsumed.shizucallrecorder.services.recording.video.CameraUseDetector
 import com.kitsumed.shizucallrecorder.services.recording.video.VideoTrigger
 import com.kitsumed.shizucallrecorder.services.recording.video.VideoTriggerPolicy
@@ -93,6 +94,24 @@ class RecordingForegroundService : Service() {
 
         /** Intent action sent by the call detection when the current call is reported as a video call. */
         const val ACTION_VIDEO_CALL_DETECTED = "com.kitsumed.shizucallrecorder.VIDEO_CALL_DETECTED"
+
+        /** FORK: set on a start for Umingle: the recording then ends by itself once the camera stays off. */
+        private const val EXTRA_END_WITH_CAMERA = "com.kitsumed.shizucallrecorder.EXTRA_END_WITH_CAMERA"
+
+        /** FORK: set on a start the user did not tap for. */
+        private const val EXTRA_IS_AUTOMATIC = "com.kitsumed.shizucallrecorder.EXTRA_IS_AUTOMATIC"
+
+        /** FORK: starts a screen recording of Umingle. */
+        fun umingleIntent(context: Context, isAutomatic: Boolean) =
+            Intent(context, RecordingForegroundService::class.java).apply {
+                action = ACTION_START_RECORDING
+                putExtra(
+                    EnrichedCallData.EXTRA_METADATA,
+                    EnrichedCallData.manualScreenRecording(context.getString(R.string.home_record_screen_label))
+                )
+                putExtra(EXTRA_END_WITH_CAMERA, true)
+                putExtra(EXTRA_IS_AUTOMATIC, isAutomatic)
+            }
     }
 
     // ── Dependencies ──────────────────────────────────────────────────────────
@@ -128,6 +147,12 @@ class RecordingForegroundService : Service() {
     /** FORK: whether the service was last started for a recording started by hand. */
     private var isManualRecording = false
 
+    /** FORK: whether Android refused this service the microphone when it was last put in the foreground. */
+    private var wasMicrophoneRefused = false
+
+    /** FORK: ends a recording of Umingle once the camera stays off. */
+    private lateinit var umingleCamera: CameraSessionWatcher
+
     /** Tracks cumulative daily active recording duration for free-tier users. */
     private lateinit var freeDailyQuotaTracker: FreeDailyQuotaTracker
 
@@ -160,6 +185,11 @@ class RecordingForegroundService : Service() {
         freeDailyQuotaTracker = FreeDailyQuotaTracker.fromPreferences(appPreferences)
         recordingPlanResolver = RecordingPlanResolver(this)
         cameraUseDetector = CameraUseDetector(this) { requestVideo(VideoTrigger.CAMERA) }
+
+        umingleCamera = CameraSessionWatcher(this) {
+            AppLogger.i("The camera stayed off. Ending the recording of Umingle.")
+            stopRecordingSessionAndService()
+        }
 
         // Launch a collector to do actions on the service state changes
         serviceScope.launch(Dispatchers.Main.immediate) { // Use immediate to ensure we get the initial (oldState) value on launch
@@ -208,6 +238,13 @@ class RecordingForegroundService : Service() {
         val action = intent?.action
         val state = _serviceState.value
 
+        // FORK: an automatic start must not disturb a recording that is already there or about to be.
+        val isAutomatic = intent?.getBooleanExtra(EXTRA_IS_AUTOMATIC, false) == true
+        if (isAutomatic && (state.isRecordingActive || state.isStarting)) {
+            updateNotification() // Android expects this after every start.
+            return START_NOT_STICKY
+        }
+
         var currentMeta = state.metadata
 
         // Parse metadata if present in the intent (START/STANDBY)
@@ -244,6 +281,14 @@ class RecordingForegroundService : Service() {
                     return START_NOT_STICKY // We won't reach this anyway.
                 }
 
+                // FORK: without the microphone the user's voice would be missing. A tap on a notification gets it.
+                if (isAutomatic && wasMicrophoneRefused) {
+                    notificationHelper.showRecordUmingleNotification()
+                    stopRecordingSessionAndService()
+                    return START_NOT_STICKY
+                }
+                notificationHelper.cancelRecordUmingleNotification()
+
                 // Enforce the 1-hour daily free limit before binding Shizuku or creating a file.
                 if (!BillingManager.getInstance(applicationContext).hasPlusAccess() && freeDailyQuotaTracker.isLimitExhaustedToday()) {
                     AppLogger.i("Free tier daily recording limit (${ProEntitlement.FREE_RECORDING_LIMIT_HOURS}h/day) already exhausted. Skipping recording start.")
@@ -256,6 +301,7 @@ class RecordingForegroundService : Service() {
                 }
 
                 _serviceState.update { RecordingServiceState.Starting(currentMeta) }
+                if (intent?.getBooleanExtra(EXTRA_END_WITH_CAMERA, false) == true) umingleCamera.start(isCameraOn = true)
 
                 // If enabled in the user preferences, we try to start the Shizuku as we are now starting the recording.
                 tryStartShizukuServer()
@@ -642,6 +688,7 @@ class RecordingForegroundService : Service() {
         videoStartJob?.cancel()
         videoStartJob = null
         cameraUseDetector.stop()
+        umingleCamera.stop()
         isVideoCallDetected = false
         wasVideoStoppedByUser = false
 
@@ -730,7 +777,8 @@ class RecordingForegroundService : Service() {
         if (Build.VERSION.SDK_INT >= 34) {
             // specialUse is the best type to use from Android 14+ for our call recording use-cases.
             // See: https://developer.android.com/about/versions/14/changes/fgs-types-required#special-use
-            // FORK: a manual recording is started from the app's own screen, the only place Android grants the microphone type.
+            // FORK: Android grants the microphone type to a start from the app's own screen or from a notification.
+            // Whether it also grants it to an automatic start is up to the phone.
             if (isManualRecording && AppMicrophoneFeed.isReady(this)) {
                 try {
                     startForeground(
@@ -738,8 +786,10 @@ class RecordingForegroundService : Service() {
                         notification,
                         ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
                     )
+                    wasMicrophoneRefused = false
                     return
                 } catch (e: SecurityException) {
+                    wasMicrophoneRefused = true
                     AppLogger.w("Android refused the microphone type for the recording service.", e)
                 }
             }

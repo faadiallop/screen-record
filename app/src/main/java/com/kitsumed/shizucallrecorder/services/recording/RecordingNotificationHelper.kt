@@ -49,6 +49,8 @@ class RecordingNotificationHelper(private val context: Context) {
         const val FREE_LIMIT_NOTIFICATION_ID = 4
         const val CLOUD_BACKUP_NOTIFICATION_ID = 5
         const val MICROPHONE_SILENT_NOTIFICATION_ID = 6 // FORK
+        const val RECORD_UMINGLE_NOTIFICATION_ID = 7 // FORK
+        private const val REQUEST_CODE_RECORD_UMINGLE = 1006 // FORK
         private const val REQUEST_CODE_OPEN_RECORDING = 1001
         private const val REQUEST_CODE_SHARE_RECORDING = 1002
         private const val REQUEST_CODE_DELETE_RECORDING = 1003
@@ -425,6 +427,31 @@ class RecordingNotificationHelper(private val context: Context) {
     /** FORK: takes the warning away once the microphone has sound again. */
     fun cancelMicrophoneSilentNotification() {
         context.getSystemService(NotificationManager::class.java).cancel(MICROPHONE_SILENT_NOTIFICATION_ID)
+    }
+
+    /** FORK: offers to record Umingle with one tap, for when Android does not let the recording start by itself. */
+    fun showRecordUmingleNotification() {
+        createNotificationChannels() // The recording service may never have run.
+        val recordPendingIntent = PendingIntent.getForegroundService(
+            context,
+            REQUEST_CODE_RECORD_UMINGLE,
+            RecordingForegroundService.umingleIntent(context, isAutomatic = false),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID_SERVICE)
+            .setSmallIcon(R.drawable.ic_mic)
+            .setContentTitle(context.getString(R.string.record_umingle_title))
+            .setContentText(context.getString(R.string.record_umingle_message))
+            .setColor(CallReelViolet.toArgb())
+            .setContentIntent(recordPendingIntent)
+            .setAutoCancel(true)
+            .build()
+        context.getSystemService(NotificationManager::class.java).notify(RECORD_UMINGLE_NOTIFICATION_ID, notification)
+    }
+
+    /** FORK */
+    fun cancelRecordUmingleNotification() {
+        context.getSystemService(NotificationManager::class.java).cancel(RECORD_UMINGLE_NOTIFICATION_ID)
     }
 
     /**
