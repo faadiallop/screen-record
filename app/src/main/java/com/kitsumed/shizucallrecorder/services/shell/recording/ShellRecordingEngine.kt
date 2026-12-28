@@ -151,7 +151,7 @@ class ShellRecordingEngine {
                 secondaryCapture?.start()
 
                 encoderThread = thread(name = "ShellRecordingEngine-EncoderThread", isDaemon = true) {
-                    Process.setThreadPriority(Process.THREAD_PRIORITY_FOREGROUND)
+                    Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO) // FORK: as urgent as the capture it must keep up with.
                     encoderLoop()
                 }
 
@@ -297,6 +297,9 @@ class ShellRecordingEngine {
             if (recordingActive.get()) AppLogger.e("Audio capture loop failed.", t)
             reportFailure(RecordingFailure.CAPTURE_READ_FAILED)
             stop()
+        } finally {
+            // FORK: the one line that tells whether a recording lost sound here.
+            AppLogger.i("Capture loop ended. Sound dropped because the encoder was behind: ${droppedFrames * AudioConfig.BLOCK_DURATION_MS} ms.")
         }
     }
 

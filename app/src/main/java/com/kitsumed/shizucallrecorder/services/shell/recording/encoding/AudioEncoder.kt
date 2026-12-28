@@ -248,8 +248,11 @@ class AudioEncoder(
      * @param waitForEndOfStream If true, will continue draining until the end of stream is reached.
      */
     private fun drainOutput(waitForEndOfStream: Boolean = false) {
+        // FORK: only wait for output at the end. Output that is not ready yet is picked up with the next block. Waiting for
+        // it two or three times per block made the encoder fall behind on a busy phone, and the sound was then dropped.
+        val timeoutUs = if (waitForEndOfStream) CODEC_TIMEOUT_US else 0L
         while (!released) {
-            when (val outputIndex = mediaCodec.dequeueOutputBuffer(bufferInfo, CODEC_TIMEOUT_US)) {
+            when (val outputIndex = mediaCodec.dequeueOutputBuffer(bufferInfo, timeoutUs)) {
                 // When no more encoded data is waiting, we can exit
                 MediaCodec.INFO_TRY_AGAIN_LATER -> {
                     if (waitForEndOfStream) {
