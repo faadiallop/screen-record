@@ -3,7 +3,6 @@ package com.kitsumed.shizucallrecorder.services.recording.auto
 import android.accessibilityservice.AccessibilityService
 import android.os.Handler
 import android.os.Looper
-import android.view.accessibility.AccessibilityNodeInfo
 import com.kitsumed.shizucallrecorder.services.recording.RecordingForegroundService
 import com.kitsumed.shizucallrecorder.services.recording.RecordingNotificationHelper
 import com.kitsumed.shizucallrecorder.utils.AppLogger
@@ -23,9 +22,13 @@ class UmingleAutoRecorder(private val service: AccessibilityService) {
     /** Set once a recording was started or offered, so that one the user stops does not start again by itself. */
     private var isDone = false
     private var checksLeft = 0
+    private var wasBrowserInFront = false
     private val check = Runnable { checkRepeatedly() }
 
-    fun start() = camera.start()
+    fun start() {
+        AppLogger.i("Automatic recording of Umingle is on.")
+        camera.start()
+    }
 
     fun stop() {
         handler.removeCallbacks(check)
@@ -48,6 +51,8 @@ class UmingleAutoRecorder(private val service: AccessibilityService) {
     }
 
     private fun onCameraOn() {
+        AppLogger.i("A camera turned on. Looking for Umingle.")
+        wasBrowserInFront = false
         checksLeft = MAX_CHECKS
         handler.removeCallbacks(check)
         checkRepeatedly()
@@ -62,24 +67,30 @@ class UmingleAutoRecorder(private val service: AccessibilityService) {
     /** Firefox may report no change after the camera turns on, so look a few more times. */
     private fun checkRepeatedly() {
         onBrowserChanged()
-        if (!isDone && --checksLeft > 0) handler.postDelayed(check, CHECK_INTERVAL_MS)
+        if (isDone) return
+        if (--checksLeft > 0) handler.postDelayed(check, CHECK_INTERVAL_MS)
+        else AppLogger.i("Umingle was not found. Was Firefox in front? --> $wasBrowserInFront")
     }
 
     private fun isUmingleInFront(): Boolean = runCatching {
         val root = service.rootInActiveWindow ?: return false
         if (root.packageName?.toString() !in BROWSERS) return false
-        root.findAccessibilityNodeInfosByText(UmingleAddress.SITE).orEmpty().any { node ->
-            (UmingleAddress.matches(node.text) || UmingleAddress.matches(node.contentDescription)) && !node.isInWebPage()
-        }
-    }.getOrDefault(false)
-
-    private fun AccessibilityNodeInfo.isInWebPage(): Boolean =
-        generateSequence(this) { it.parent }.any { it.className?.toString() == WEB_PAGE_CLASS }
+        wasBrowserInFront = true
+        // Firefox's address bar does not answer AccessibilityNodeInfo.findAccessibilityNodeInfosByText().
+        anyInTree(
+            root = root,
+            limit = MAX_NODES,
+            children = { node -> (0 until node.childCount).asSequence().mapNotNull { node.getChild(it) } },
+            skip = { it.className?.toString() == WEB_PAGE_CLASS },
+            matches = { UmingleAddress.matches(it.text) || UmingleAddress.matches(it.contentDescription) },
+        )
+    }.onFailure { AppLogger.w("Could not look for Umingle.", it) }.getOrDefault(false)
 
     companion object {
         val BROWSERS = arrayOf("org.mozilla.firefox", "org.mozilla.firefox_beta", "org.mozilla.fenix")
         private const val WEB_PAGE_CLASS = "android.webkit.WebView" // Firefox reports its pages under this name too.
         private const val CHECK_INTERVAL_MS = 1_000L
         private const val MAX_CHECKS = 60
+        private const val MAX_NODES = 400
     }
 }
