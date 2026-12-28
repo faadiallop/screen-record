@@ -131,6 +131,7 @@ import com.kitsumed.shizucallrecorder.data.AppPreferences
 import com.kitsumed.shizucallrecorder.data.call.EnrichedCallData
 import com.kitsumed.shizucallrecorder.data.recording.VideoRecordingSupport
 import com.kitsumed.shizucallrecorder.services.recording.RecordingForegroundService
+import com.kitsumed.shizucallrecorder.ui.common.MicrophoneSharingSetup
 import com.kitsumed.shizucallrecorder.data.recordings.RecordingFileNameParser
 import com.kitsumed.shizucallrecorder.data.recordings.RecordingItem
 import com.kitsumed.shizucallrecorder.integrations.shizuku.ShizukuConnectionManager
@@ -544,6 +545,11 @@ fun HomeScreen(
                 ) {
                     Text(stringResource(R.string.home_record_screen))
                 }
+                MicrophoneSharingSetup(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                )
             }
 
             Spacer(modifier = Modifier.height(8.dp))

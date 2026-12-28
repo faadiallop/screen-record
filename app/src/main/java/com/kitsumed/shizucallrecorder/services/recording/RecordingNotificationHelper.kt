@@ -48,6 +48,7 @@ class RecordingNotificationHelper(private val context: Context) {
         const val POST_RECORDING_FILE_ACTIONS_NOTIFICATION_ID = 3
         const val FREE_LIMIT_NOTIFICATION_ID = 4
         const val CLOUD_BACKUP_NOTIFICATION_ID = 5
+        const val MICROPHONE_SILENT_NOTIFICATION_ID = 6 // FORK
         private const val REQUEST_CODE_OPEN_RECORDING = 1001
         private const val REQUEST_CODE_SHARE_RECORDING = 1002
         private const val REQUEST_CODE_DELETE_RECORDING = 1003
@@ -403,6 +404,27 @@ class RecordingNotificationHelper(private val context: Context) {
             .build()
         context.getSystemService(NotificationManager::class.java).notify(ERROR_NOTIFICATION_ID, notification)
         vibrate(VibrationEffect.createWaveform(longArrayOf(0, 100, 800), intArrayOf(0, 46, 184), -1))
+    }
+
+    /** FORK: warns during a recording that the user's own voice is not being recorded. */
+    fun showMicrophoneSilentNotification() {
+        val message = context.getString(R.string.microphone_silent_message)
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID_ERROR)
+            .setSmallIcon(R.drawable.ic_mic)
+            .setContentTitle(context.getString(R.string.microphone_silent_title))
+            .setContentText(message)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(message))
+            .setColor(CallReelViolet.toArgb())
+            .setAutoCancel(true)
+            .setCategory(NotificationCompat.CATEGORY_ERROR)
+            .build()
+        context.getSystemService(NotificationManager::class.java).notify(MICROPHONE_SILENT_NOTIFICATION_ID, notification)
+        vibrate(VibrationEffect.createWaveform(longArrayOf(0, 400, 200, 400, 200, 400), intArrayOf(0, 200, 0, 200, 0, 200), -1))
+    }
+
+    /** FORK: takes the warning away once the microphone has sound again. */
+    fun cancelMicrophoneSilentNotification() {
+        context.getSystemService(NotificationManager::class.java).cancel(MICROPHONE_SILENT_NOTIFICATION_ID)
     }
 
     /**

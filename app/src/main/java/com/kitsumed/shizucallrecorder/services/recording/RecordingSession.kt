@@ -62,6 +62,9 @@ class RecordingSession(
          * **The session should be considered terminated after this callback.**
          */
         fun onSessionFailed(failure: RecordingFailure)
+
+        /** FORK: called from a binder thread when the microphone went silent, or when its sound is back. */
+        fun onMicrophoneSilenceChanged(isSilent: Boolean)
     }
 
     /**
@@ -158,6 +161,8 @@ class RecordingSession(
             }
             listener.onSessionFailed(error)
         }
+
+        override fun onMicrophoneSilenceChanged(isSilent: Boolean) = listener.onMicrophoneSilenceChanged(isSilent)
     }
 
     init {

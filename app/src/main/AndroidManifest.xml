@@ -28,6 +28,10 @@
     <!-- Android 11+ Onwards () -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 
+    <!-- FORK: the app records the microphone itself while MicrophoneAccessService is on, see AppMicrophoneFeed -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+
     <!-- Required so Android OS accepts our InCallService, we will later get the permission with AppOps -->
     <uses-permission android:name="android.permission.MANAGE_ONGOING_CALLS" />
 
@@ -131,7 +135,7 @@
         <service
             android:name=".services.recording.RecordingForegroundService"
             android:exported="false"
-            android:foregroundServiceType="dataSync|specialUse">
+            android:foregroundServiceType="dataSync|specialUse|microphone">
             <!--
                 Required by Android 14+ FGS type enforcement.
                 Describes why this service uses the specialUse type (call recording).
@@ -140,6 +144,20 @@
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Call recording: captures and writes audio and optional video streams during user-initiated or configured phone/VoIP calls via Shizuku." />
+        </service>
+
+        <!-- FORK: off until the user turns it on in Android's accessibility settings -->
+        <service
+            android:name=".services.recording.microphone.MicrophoneAccessService"
+            android:label="@string/microphone_sharing_service_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/microphone_access_service" />
         </service>
 
         <receiver

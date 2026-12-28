@@ -22,6 +22,15 @@
     <string name="general_stop_recording">Stop</string>
     <string name="home_record_screen">Record screen now</string>
     <string name="home_record_screen_label">Screen recording</string>
+    <!-- FORK: recording the microphone next to a browser video chat -->
+    <string name="microphone_sharing_allow">Allow the microphone</string>
+    <string name="microphone_sharing_turn_on">Turn on microphone sharing</string>
+    <string name="microphone_sharing_needed">Without this, a browser video chat takes the microphone and your voice is missing from the recording.</string>
+    <string name="microphone_sharing_ready">Microphone sharing is on: your voice is recorded next to a browser video chat.</string>
+    <string name="microphone_sharing_service_label">Microphone sharing</string>
+    <string name="microphone_sharing_service_description">Lets the app hear your microphone while another app, such as a browser in a video chat, is using it. It is used only during a recording you start with \"Record screen now\". It does not read your screen or what you type.</string>
+    <string name="microphone_silent_title">Your voice is not being recorded</string>
+    <string name="microphone_silent_message">The microphone has been silent for 5 seconds. The other side is still recorded.</string>
     <string name="general_pause">Pause</string>
     <string name="general_resume">Resume</string>
     <string name="general_record_video">Record video</string>

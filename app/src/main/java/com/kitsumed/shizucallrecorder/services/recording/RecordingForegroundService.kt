@@ -28,6 +28,7 @@ import com.kitsumed.shizucallrecorder.data.AppPreferences
 import com.kitsumed.shizucallrecorder.data.call.EnrichedCallData
 import com.kitsumed.shizucallrecorder.data.recording.RecordingFailure
 import com.kitsumed.shizucallrecorder.data.recording.VideoRecordingSupport
+import com.kitsumed.shizucallrecorder.services.recording.microphone.AppMicrophoneFeed
 import com.kitsumed.shizucallrecorder.services.recording.video.CameraUseDetector
 import com.kitsumed.shizucallrecorder.services.recording.video.VideoTrigger
 import com.kitsumed.shizucallrecorder.services.recording.video.VideoTriggerPolicy
@@ -120,6 +121,12 @@ class RecordingForegroundService : Service() {
 
     /** In-flight asynchronous start of the isolated video recording, if any. */
     private var videoStartJob: Job? = null
+
+    /** FORK: the app's own microphone capture for the active session, if it has one. */
+    private var microphoneFeed: AppMicrophoneFeed? = null
+
+    /** FORK: whether the service was last started for a recording started by hand. */
+    private var isManualRecording = false
 
     /** Tracks cumulative daily active recording duration for free-tier users. */
     private lateinit var freeDailyQuotaTracker: FreeDailyQuotaTracker
@@ -215,6 +222,8 @@ class RecordingForegroundService : Service() {
                 if (newMetadata.isVideoCall) isVideoCallDetected = true
             }
         }
+
+        isManualRecording = currentMeta?.isManual == true // FORK
 
         // Quickly show a notification to satisfy Android's foreground service requirements,
         // as starting/waiting for Shizuku can take long enough for the OS to kill the service.
@@ -405,7 +414,10 @@ class RecordingForegroundService : Service() {
             return
         }
 
-        val plan = recordingPlanResolver.resolve(metadata)
+        val resolvedPlan = recordingPlanResolver.resolve(metadata)
+        // FORK: a browser that uses the microphone silences the shell's capture of it, so let the app listen if it can.
+        microphoneFeed = if (metadata.isManual) AppMicrophoneFeed.startFor(this, resolvedPlan) else null
+        val plan = microphoneFeed?.applyTo(resolvedPlan) ?: resolvedPlan
 
         AppLogger.i("Resolved final recording plan: $plan")
 
@@ -423,6 +435,12 @@ class RecordingForegroundService : Service() {
                         notificationHelper.showErrorNotification(userFriendlyMessage)
                         stopRecordingSessionAndService()
                     }
+
+                    override fun onMicrophoneSilenceChanged(isSilent: Boolean) {
+                        AppLogger.w("The microphone went silent? --> $isSilent")
+                        if (isSilent) notificationHelper.showMicrophoneSilentNotification()
+                        else notificationHelper.cancelMicrophoneSilentNotification()
+                    }
                 }
             )
         } catch (e: RecordingSession.InitializationException) {
@@ -431,6 +449,8 @@ class RecordingForegroundService : Service() {
             stopRecordingSessionAndService()
             return
         }
+
+        microphoneFeed?.onHandedOver()
 
         _serviceState.update {
             RecordingServiceState.Active(
@@ -625,6 +645,10 @@ class RecordingForegroundService : Service() {
         isVideoCallDetected = false
         wasVideoStoppedByUser = false
 
+        // FORK: let go of the microphone on every way out.
+        microphoneFeed?.stop()
+        microphoneFeed = null
+
         val activeSession = (_serviceState.value as? RecordingServiceState.Active)?.session
 
         if (activeSession == null) {
@@ -706,6 +730,19 @@ class RecordingForegroundService : Service() {
         if (Build.VERSION.SDK_INT >= 34) {
             // specialUse is the best type to use from Android 14+ for our call recording use-cases.
             // See: https://developer.android.com/about/versions/14/changes/fgs-types-required#special-use
+            // FORK: a manual recording is started from the app's own screen, the only place Android grants the microphone type.
+            if (isManualRecording && AppMicrophoneFeed.isReady(this)) {
+                try {
+                    startForeground(
+                        RecordingNotificationHelper.SERVICE_NOTIFICATION_ID,
+                        notification,
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+                    )
+                    return
+                } catch (e: SecurityException) {
+                    AppLogger.w("Android refused the microphone type for the recording service.", e)
+                }
+            }
             startForeground(
                 RecordingNotificationHelper.SERVICE_NOTIFICATION_ID,
                 notification,

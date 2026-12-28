@@ -9,10 +9,13 @@
 package com.kitsumed.shizucallrecorder.data.recording
 
 import android.media.MediaRecorder
+import android.os.ParcelFileDescriptor
 import android.os.Parcelable
 import com.kitsumed.shizucallrecorder.services.shell.recording.capture.AudioPlaybackCapture
 import com.kitsumed.shizucallrecorder.services.shell.recording.capture.AudioRecordCapture
+import com.kitsumed.shizucallrecorder.services.shell.recording.AudioConfig
 import com.kitsumed.shizucallrecorder.services.shell.recording.capture.IAudioCapture
+import com.kitsumed.shizucallrecorder.services.shell.recording.capture.MicrophonePipeCapture
 import kotlinx.parcelize.Parcelize
 
 /**
@@ -55,6 +58,21 @@ sealed class CapturePlan : Parcelable {
         }
     }
 
+
+    /**
+     * FORK: microphone sound recorded by the app process, as PCM in the format of [AudioConfig].
+     *
+     * @param readEnd The end of the pipe the sound arrives on. The capture closes it.
+     */
+    @Parcelize
+    data class MicrophonePipe(
+        val readEnd: ParcelFileDescriptor,
+    ) : CapturePlan() {
+
+        override fun createCapture(): IAudioCapture<*> { return MicrophonePipeCapture(this) }
+
+        override fun isSupportedForAndroidVersion(): Boolean = true
+    }
 
     /**
      * Captures system audio output with [AudioRecord] and the dynamic software routing at the mixer level `AudioFlinger`.

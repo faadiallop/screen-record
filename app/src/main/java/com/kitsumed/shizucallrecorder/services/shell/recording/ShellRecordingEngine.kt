@@ -12,6 +12,7 @@ import android.media.AudioRecord
 import android.os.ParcelFileDescriptor
 import android.os.Process
 import com.kitsumed.shizucallrecorder.IRecordingCallback
+import com.kitsumed.shizucallrecorder.data.recording.CapturePlan
 import com.kitsumed.shizucallrecorder.data.recording.RecordingFailure
 import com.kitsumed.shizucallrecorder.data.recording.RecordingPlan
 import com.kitsumed.shizucallrecorder.services.shell.recording.capture.IAudioCapture
@@ -189,6 +190,14 @@ class ShellRecordingEngine {
         var hasCapturedNonSilentAudio = false
         var droppedFrames = 0L
 
+        // FORK: next to a playback capture the primary source is the user's microphone, and the other voice hides its silence.
+        val microphoneAlarm = if (secondary?.plan != CapturePlan.AudioPlayback) null else {
+            MicrophoneSilenceAlarm(AudioConfig.SILENCE_WARNING_INTERVAL_BLOCKS) { isSilent ->
+                runCatching { recordingCallback?.onMicrophoneSilenceChanged(isSilent) }
+                    .onFailure { AppLogger.w("Failed to report the microphone's silence.", it) }
+            }
+        }
+
         try {
             while (recordingActive.get()) {
                 // Try to get a clean buffer. If null, the encoder is lagging.
@@ -208,7 +217,9 @@ class ShellRecordingEngine {
                     pBuffer.limit(primaryRead)
                     pBuffer.position(0)
 
-                    if (isBufferSilent(pBuffer, primaryRead)) {
+                    val isPrimarySilent = isBufferSilent(pBuffer, primaryRead)
+                    microphoneAlarm?.onBlock(isPrimarySilent) // FORK
+                    if (isPrimarySilent) {
                         consecutivePrimarySilentBlocks++
                         if (consecutivePrimarySilentBlocks % AudioConfig.SILENCE_WARNING_INTERVAL_BLOCKS == 0L && !primarySilenceWarned) {
                             primarySilenceWarned = true

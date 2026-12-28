@@ -15,4 +15,10 @@ interface IRecordingCallback {
     void onRecordingFailure(
         in RecordingFailure error
     );
+
+    /**
+     * Reports that the microphone has been silent for several seconds, or that its sound is back.
+     * The session goes on. Added by the CallReel fork.
+     */
+    oneway void onMicrophoneSilenceChanged(boolean isSilent);
 }
