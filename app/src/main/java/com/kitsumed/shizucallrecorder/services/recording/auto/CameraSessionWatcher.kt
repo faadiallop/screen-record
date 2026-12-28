@@ -66,6 +66,6 @@ class CameraSessionWatcher(
     }
 
     private companion object {
-        const val END_DELAY_MS = 15_000L
+        const val END_DELAY_MS = 5_000L
     }
 }
