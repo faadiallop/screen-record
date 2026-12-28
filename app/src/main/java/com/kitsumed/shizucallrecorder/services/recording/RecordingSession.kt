@@ -342,8 +342,6 @@ class RecordingSession(
             val readEnd = pipe[0]
             val writeEnd = pipe[1]
 
-            audioService.attachAudioTap(writeEnd)
-
             val audioChannels = if (plan.isAudioChannelSplitEnabled) 2 else 1
             try {
                 started = videoService.startVideoRecording(
@@ -360,6 +358,17 @@ class RecordingSession(
                     e
                 )
                 processDied = true
+            }
+
+            // Only now: sound sent while the video was still starting would wait in the pipe and end up too late in the file.
+            if (started) {
+                try {
+                    audioService.attachAudioTap(writeEnd)
+                } catch (e: Exception) {
+                    started = false
+                    runCatching { videoService?.stopVideoRecording() }
+                    throw e
+                }
             }
         } catch (e: CancellationException) {
             runCatching { audioService.detachAudioTap() }

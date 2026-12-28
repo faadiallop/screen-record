@@ -99,7 +99,11 @@ class ShellVideoRecorder(
             repeat(VideoConfig.AUDIO_QUEUE_BLOCKS) { freeAudioBlocks.add(AudioBlock(audioBlockCapacity)) }
 
             startUs = nowUs()
-            timeline = Mp4Timeline(startUs = startUs, audioSampleRate = AudioConfig.SAMPLE_RATE)
+            timeline = Mp4Timeline(
+                startUs = startUs,
+                audioSampleRate = AudioConfig.SAMPLE_RATE,
+                audioLeadInFrames = AudioConfig.BLOCK_SAMPLE_COUNT,
+            )
             writer = Mp4Writer(outputFile.fileDescriptor)
 
             startVideoEncoder()
@@ -440,12 +444,17 @@ class ShellVideoRecorder(
         // One block of silence right away: it makes the encoder report its format, so the muxer can start even when
         // no call audio arrives (for example when the recording is paused at this moment).
         val silence = ByteBuffer.allocateDirect(audioBlockCapacity)
-        val blockDurationUs = AudioConfig.BLOCK_DURATION_MS * 1_000L
-        encodeAudio(codec, currentWriter, info, silence, currentTimeline.audioPtsUs(startUs + blockDurationUs, AudioConfig.BLOCK_SAMPLE_COUNT))
+        encodeAudio(codec, currentWriter, info, silence, ptsUs = 0L)
+
+        var lateBlocks = 0L
 
         while (running.get() || readyAudioBlocks.isNotEmpty()) {
             val block = readyAudioBlocks.poll(50, TimeUnit.MILLISECONDS) ?: continue
             try {
+                if (currentTimeline.shouldDropAudio(block.arrivalUs, block.frameCount)) {
+                    if (lateBlocks++ % 50L == 0L) AppLogger.w("Sound arrived too late for the picture. Dropped $lateBlocks audio blocks so far.")
+                    continue
+                }
                 encodeAudio(codec, currentWriter, info, block.data, currentTimeline.audioPtsUs(block.arrivalUs, block.frameCount))
             } finally {
                 freeAudioBlocks.offer(block)
