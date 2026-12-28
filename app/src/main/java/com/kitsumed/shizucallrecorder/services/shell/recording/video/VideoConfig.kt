@@ -54,6 +54,9 @@ object VideoConfig {
     /** How many 20 ms audio blocks can wait for the MP4 audio encoder. When full, new blocks are dropped. */
     const val AUDIO_QUEUE_BLOCKS = 100
 
+    /** How many 20 ms audio blocks in a row must be late before the sound counts as lost instead of held up. */
+    const val AUDIO_BLOCKS_BEFORE_JUMP = 50
+
     /** How many encoded samples can wait for the muxer to start. */
     const val MAX_PENDING_SAMPLES = 300
 

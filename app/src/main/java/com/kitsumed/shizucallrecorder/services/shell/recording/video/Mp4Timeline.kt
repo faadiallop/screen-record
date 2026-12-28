@@ -24,6 +24,8 @@ import kotlin.math.abs
  * @param audioSampleRate The sample rate of the audio track, in Hz.
  * @param maxAudioDriftUs How far the audio sample clock may fall behind the real clock before it is moved forward.
  * @param maxAudioLeadUs How far the audio sample clock may run ahead of the real clock before blocks are dropped.
+ * @param blocksBeforeAudioJump How many blocks in a row must be behind by more than [maxAudioDriftUs] before the audio
+ *   sample clock is moved forward. Sound that was only held up arrives in a burst and catches up by itself.
  * @param audioLeadInFrames The number of silent frames the caller wrote at time zero, before the first audio block.
  */
 class Mp4Timeline(
@@ -31,6 +33,7 @@ class Mp4Timeline(
     private val audioSampleRate: Int,
     private val maxAudioDriftUs: Long = 200_000L,
     private val maxAudioLeadUs: Long = 100_000L,
+    private val blocksBeforeAudioJump: Int = 1,
     audioLeadInFrames: Int = 0,
 ) {
     companion object {
@@ -48,6 +51,7 @@ class Mp4Timeline(
     private var audioAnchorUs = 0L
     private var audioFramesSinceAnchor = audioLeadInFrames.toLong()
     private var hasAudio = false
+    private var blocksBehind = 0
 
     val isPaused: Boolean
         @Synchronized get() = pauseStartUs != null
@@ -101,10 +105,13 @@ class Mp4Timeline(
         val blockDurationUs = frameCount * 1_000_000L / audioSampleRate
         val clockUs = activeTimeUs(nowUs) - blockDurationUs
         val sampleClockUs = sampleClockUs()
-        val allowedDriftUs = if (hasAudio) maxAudioDriftUs else 0L
+        blocksBehind = if (clockUs - sampleClockUs > maxAudioDriftUs) blocksBehind + 1 else 0
+        val isFirstBlock = !hasAudio
         hasAudio = true
 
-        val ptsUs = if (clockUs - sampleClockUs > allowedDriftUs) {
+        val mustJump = if (isFirstBlock) clockUs > sampleClockUs else blocksBehind >= blocksBeforeAudioJump
+        val ptsUs = if (mustJump) {
+            blocksBehind = 0
             audioAnchorUs = clockUs
             audioFramesSinceAnchor = 0L
             clockUs

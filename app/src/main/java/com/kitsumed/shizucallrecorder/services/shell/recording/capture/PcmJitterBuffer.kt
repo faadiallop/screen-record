@@ -10,12 +10,21 @@ import java.nio.ByteBuffer
  *
  * After running dry it waits for [cushionBytes] before delivering again, which hides small delays. Once more than
  * [capacityBytes] is waiting, the oldest sound is dropped so that the voice cannot drift behind the picture.
+ *
+ * Sound that piled up, for example while the recording was starting, would otherwise wait here for good, because it is
+ * read as fast as it comes in. So after every [readsPerTrim] reads, whatever was never needed is dropped.
  */
-class PcmJitterBuffer(private val cushionBytes: Int, capacityBytes: Int) {
+class PcmJitterBuffer(
+    private val cushionBytes: Int,
+    capacityBytes: Int,
+    private val readsPerTrim: Int = 50,
+) {
     private val ring = ByteArray(capacityBytes)
     private var head = 0
     private var available = 0
     private var filling = true
+    private var readsSinceTrim = 0
+    private var leastWaiting = Int.MAX_VALUE
 
     init {
         require(cushionBytes in 1..capacityBytes) { "cushionBytes must be between 1 and capacityBytes" }
@@ -39,6 +48,7 @@ class PcmJitterBuffer(private val cushionBytes: Int, capacityBytes: Int) {
         if (filling && available >= cushionBytes) filling = false
         if (filling || available < size) {
             filling = true
+            restartTrimWindow()
             repeat(size) { target.put(0) }
             return false
         }
@@ -47,6 +57,22 @@ class PcmJitterBuffer(private val cushionBytes: Int, capacityBytes: Int) {
             head = (head + 1) % ring.size
         }
         available -= size
+        trim()
         return true
+    }
+
+    private fun trim() {
+        leastWaiting = minOf(leastWaiting, available)
+        if (++readsSinceTrim < readsPerTrim) return
+
+        val excess = (leastWaiting - cushionBytes).coerceAtLeast(0) / 2 * 2 // Whole PCM16 samples.
+        head = (head + excess) % ring.size
+        available -= excess
+        restartTrimWindow()
+    }
+
+    private fun restartTrimWindow() {
+        readsSinceTrim = 0
+        leastWaiting = Int.MAX_VALUE
     }
 }

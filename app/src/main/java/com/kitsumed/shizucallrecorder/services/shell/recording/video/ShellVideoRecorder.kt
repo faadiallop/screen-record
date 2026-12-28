@@ -102,6 +102,7 @@ class ShellVideoRecorder(
             timeline = Mp4Timeline(
                 startUs = startUs,
                 audioSampleRate = AudioConfig.SAMPLE_RATE,
+                blocksBeforeAudioJump = VideoConfig.AUDIO_BLOCKS_BEFORE_JUMP,
                 audioLeadInFrames = AudioConfig.BLOCK_SAMPLE_COUNT,
             )
             writer = Mp4Writer(outputFile.fileDescriptor)

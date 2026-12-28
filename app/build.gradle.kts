@@ -93,7 +93,7 @@ android {
         debug {
             // FORK: installs next to the normal app. Every CI run signs with a new debug key, so it could not update it.
             applicationIdSuffix = ".test"
-            versionNameSuffix = "-test2"
+            versionNameSuffix = "-test3"
         }
         release {
             isMinifyEnabled = true

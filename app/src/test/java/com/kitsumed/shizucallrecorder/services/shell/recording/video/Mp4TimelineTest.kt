@@ -118,6 +118,30 @@ class Mp4TimelineTest {
     }
 
     @Test
+    fun soundThatWasOnlyHeldUpIsKeptWithoutAGap() {
+        val timeline = Mp4Timeline(startUs = start, audioSampleRate = 16_000, blocksBeforeAudioJump = 50)
+        // Half a second is held up, arrives at once, and then the sound goes on in real time.
+        val arrivals = (1..50L).map { ms(it * 20) } + List(25) { ms(1_500) } + (76..150L).map { ms(it * 20) }
+
+        arrivals.forEachIndexed { index, nowUs ->
+            assertEquals(false, timeline.shouldDropAudio(nowUs, block))
+            assertEquals(index * 20_000L, timeline.audioPtsUs(nowUs, block))
+        }
+    }
+
+    @Test
+    fun soundThatIsReallyLostMovesTheRestForward() {
+        val timeline = Mp4Timeline(startUs = start, audioSampleRate = 16_000, blocksBeforeAudioJump = 50)
+        timeline.audioPtsUs(ms(20), block)
+
+        // One second is lost, then the sound goes on in real time.
+        var lastPtsUs = 0L
+        for (i in 52..110L) lastPtsUs = timeline.audioPtsUs(ms(i * 20), block)
+
+        assertEquals(109 * 20_000L, lastPtsUs)
+    }
+
+    @Test
     fun soundThatArrivesOnTimeIsKept() {
         val timeline = timeline()
         for (i in 1..500L) {
