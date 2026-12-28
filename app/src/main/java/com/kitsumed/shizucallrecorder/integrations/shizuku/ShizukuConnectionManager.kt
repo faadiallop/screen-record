@@ -338,7 +338,7 @@ class ShizukuConnectionManager(
      */
     private val userServiceArgs: Shizuku.UserServiceArgs by lazy {
         val isDebug = BuildConfig.DEBUG
-        val version = context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode.toInt()
+        val version = context.packageManager.getPackageInfo(context.packageName, 0).userServiceVersion()
 
         Shizuku.UserServiceArgs(ComponentName(context.packageName, ShellService::class.java.name))
             // daemon=false means the ShellService process exits when the app process dies.

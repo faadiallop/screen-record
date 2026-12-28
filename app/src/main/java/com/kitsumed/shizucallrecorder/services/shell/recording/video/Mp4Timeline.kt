@@ -26,6 +26,7 @@ import kotlin.math.abs
  * @param maxAudioLeadUs How far the audio sample clock may run ahead of the real clock before blocks are dropped.
  * @param blocksBeforeAudioJump How many blocks in a row must be behind by more than [maxAudioDriftUs] before the audio
  *   sample clock is moved forward. Sound that was only held up arrives in a burst and catches up by itself.
+ * @param blocksPerLeadCheck After this many blocks, sound that was late all along is caught up by dropping as much.
  * @param audioLeadInFrames The number of silent frames the caller wrote at time zero, before the first audio block.
  */
 class Mp4Timeline(
@@ -34,6 +35,7 @@ class Mp4Timeline(
     private val maxAudioDriftUs: Long = 200_000L,
     private val maxAudioLeadUs: Long = 100_000L,
     private val blocksBeforeAudioJump: Int = 1,
+    private val blocksPerLeadCheck: Int = 50,
     audioLeadInFrames: Int = 0,
 ) {
     companion object {
@@ -52,6 +54,10 @@ class Mp4Timeline(
     private var audioFramesSinceAnchor = audioLeadInFrames.toLong()
     private var hasAudio = false
     private var blocksBehind = 0
+
+    private var leastLeadUs = Long.MAX_VALUE
+    private var blocksSinceLeadCheck = 0
+    private var blocksToDrop = 0
 
     val isPaused: Boolean
         @Synchronized get() = pauseStartUs != null
@@ -127,7 +133,10 @@ class Mp4Timeline(
      * Whether an audio block must be left out because the sound already runs too far behind the picture.
      *
      * This happens when blocks piled up somewhere and arrive in a burst. Keeping them all would delay every later
-     * block for the rest of the recording.
+     * block for the rest of the recording. A smaller delay is dropped too once it proves lasting: the block that
+     * arrived with the least delay shows how late the sound really is.
+     *
+     * Call this once for every block, before [audioPtsUs].
      *
      * @param nowUs The clock value at which the block finished arriving.
      * @param frameCount The number of audio frames in the block.
@@ -135,7 +144,20 @@ class Mp4Timeline(
     @Synchronized
     fun shouldDropAudio(nowUs: Long, frameCount: Int): Boolean {
         val blockDurationUs = frameCount * 1_000_000L / audioSampleRate
-        return sampleClockUs() - (activeTimeUs(nowUs) - blockDurationUs) > maxAudioLeadUs
+        val leadUs = sampleClockUs() - (activeTimeUs(nowUs) - blockDurationUs)
+        if (leadUs > maxAudioLeadUs) return true
+        if (blocksToDrop > 0) {
+            blocksToDrop--
+            return true
+        }
+
+        leastLeadUs = minOf(leastLeadUs, leadUs)
+        if (++blocksSinceLeadCheck >= blocksPerLeadCheck) {
+            blocksToDrop = (leastLeadUs.coerceAtLeast(0L) / blockDurationUs).toInt()
+            leastLeadUs = Long.MAX_VALUE
+            blocksSinceLeadCheck = 0
+        }
+        return false
     }
 
     private fun sampleClockUs(): Long = audioAnchorUs + audioFramesSinceAnchor * 1_000_000L / audioSampleRate

@@ -40,7 +40,7 @@ class VideoShellConnectionManager(
     }
 
     private val userServiceArgs: Shizuku.UserServiceArgs by lazy {
-        val version = context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode.toInt()
+        val version = context.packageManager.getPackageInfo(context.packageName, 0).userServiceVersion()
         Shizuku.UserServiceArgs(ComponentName(context.packageName, VideoShellService::class.java.name))
             .daemon(false)
             .processNameSuffix("ElevatedVideoShellService")

@@ -16,7 +16,7 @@ import kotlin.concurrent.thread
 class MicrophonePipeCapture(override val plan: CapturePlan.MicrophonePipe) : IAudioCapture<CapturePlan.MicrophonePipe> {
 
     private companion object {
-        const val CUSHION_BLOCKS = 3 // 60 ms
+        const val CUSHION_BLOCKS = 2 // 40 ms
         const val CAPACITY_BLOCKS = 15 // 300 ms
     }
 

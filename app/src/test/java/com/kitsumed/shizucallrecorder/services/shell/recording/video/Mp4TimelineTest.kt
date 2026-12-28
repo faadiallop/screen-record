@@ -142,6 +142,31 @@ class Mp4TimelineTest {
     }
 
     @Test
+    fun aSmallDelayThatLastsIsCaughtUp() {
+        val timeline = timeline()
+        // The first block is held up for 80 ms. Everything after it arrives on time.
+        timeline.audioPtsUs(ms(100), block)
+
+        var lastDelayUs = 0L
+        for (i in 2..200L) {
+            if (timeline.shouldDropAudio(ms(i * 20), block)) continue
+            lastDelayUs = timeline.audioPtsUs(ms(i * 20), block) - (i - 1) * 20_000L
+        }
+
+        assertEquals(0L, lastDelayUs)
+    }
+
+    @Test
+    fun aDelayThatComesAndGoesIsLeftAlone() {
+        val timeline = timeline()
+        for (i in 1..500L) {
+            val nowUs = ms(i * 20 + if (i % 10 == 0L) 60 else 0)
+            assertEquals(false, timeline.shouldDropAudio(nowUs, block))
+            timeline.audioPtsUs(nowUs, block)
+        }
+    }
+
+    @Test
     fun soundThatArrivesOnTimeIsKept() {
         val timeline = timeline()
         for (i in 1..500L) {
